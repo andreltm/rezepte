@@ -691,7 +691,12 @@ function renderThumbs(){
   $('#thumbs').innerHTML=imgs.map((g,i)=>
     `<div class="thumb"><img src="${g.url}" alt=""><button data-rm="${i}">×</button></div>`).join('');
   $('#btn-scan').hidden=!imgs.length;
+  scanLabel();
   $$('#thumbs [data-rm]').forEach(b=>b.onclick=()=>{imgs.splice(+b.dataset.rm,1);renderThumbs();});
+}
+function scanLabel(){
+  const b=$('#btn-scan');
+  if(b&&!b.disabled)b.textContent=imgs.length>1?'Zutaten auslesen ('+imgs.length+' Bilder)':'Zutaten auslesen';
 }
 $('#btn-cam').onclick=()=>$('#in-cam').click();
 $('#btn-file').onclick=()=>$('#in-file').click();
@@ -712,7 +717,8 @@ Regeln:
 - Zusätze hinter der Zutat ("gewürfelt", "Zimmertemperatur", "Bio") gehören in "hinweis", nicht in den Namen.
 - Der Name ist die reine Zutat im Singular, so dass sie sich mit anderen Rezepten zusammenzählen lässt ("Zwiebel", "Magerquark", "Olivenöl").
 - "portionen" ist die Portionsangabe des Rezepts, falls vorhanden.
-- In "notizen" kommen kurze Hinweise aus dem Rezept, die für den Einkauf oder die Zubereitung wichtig sind (z.B. "am Vorabend einweichen", "Teig 1 Std kühlen", Nährwerte). Keine ganze Zubereitungsanleitung.
+- In "notizen" höchstens DREI kurze Hinweise, je höchstens 80 Zeichen, die für den Einkauf oder die Vorbereitung wichtig sind (z.B. "am Vorabend einweichen"). Keine Zubereitungsanleitung, keine Nährwerttabellen.
+- Fasse dich kurz. Keine Erklärungen, kein Text außerhalb des JSON.
 - Mehrere Fotos gehören zu EINEM Rezept, außer die Seiten zeigen klar verschiedene Rezepte; dann nimm das erste.
 - Antworte nur mit JSON.`;
 
@@ -729,10 +735,10 @@ const SCHEMA={
   required:["titel","zutaten"]
 };
 
-async function callOnce(model,noThink){
+async function callOnce(model,noThink,maxTok){
   const url=`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(S.key)}`;
   const parts=[{text:PROMPT}].concat(imgs.map(g=>({inline_data:{mime_type:g.mime,data:g.b64}})));
-  const gc={temperature:0,responseMimeType:'application/json',responseSchema:SCHEMA,maxOutputTokens:4096};
+  const gc={temperature:0,responseMimeType:'application/json',responseSchema:SCHEMA,maxOutputTokens:maxTok||8192};
   if(!noThink&&THINK[model])gc.thinkingConfig={thinkingLevel:THINK[model]};
   const ctrl=new AbortController();
   const killer=setTimeout(()=>ctrl.abort(),75000);
@@ -767,7 +773,7 @@ function geminiText(e){
   return 'Fehler '+(e.status||'')+(e.msg?': '+e.msg.slice(0,160):'');
 }
 let lastSwitch=null;
-async function callGemini(){
+async function callGemini(maxTok){
   if(!S.key) throw new Error('Kein API-Schlüssel hinterlegt. Unter „Mehr“ eintragen.');
   // zuerst das eingestellte Modell, danach der Reihe nach die übrigen
   const order=[S.model].concat(MODELS.filter(m=>m!==S.model));
@@ -776,11 +782,11 @@ async function callGemini(){
   for(let i=0;i<order.length;i++){
     let e=null;
     try{
-      j=await callOnce(order[i],false);
+      j=await callOnce(order[i],false,maxTok);
     }catch(e1){
       // manche Modelle lehnen die Denkstufe ab - dann ohne sie
       if(e1.status===400&&/thinking|thought/i.test(e1.msg||'')){
-        try{ j=await callOnce(order[i],true); }catch(e2){ e=e2; }
+        try{ j=await callOnce(order[i],true,maxTok); }catch(e2){ e=e2; }
       }else e=e1;
     }
     if(j){
@@ -795,16 +801,54 @@ async function callGemini(){
   if(!j)throw new Error(geminiText(last||{}));
   const cand=(j.candidates||[])[0]||{};
   const txt=((cand.content||{}).parts||[]).map(p=>p.text||'').join('');
+  const cut=cand.finishReason==='MAX_TOKENS';
   if(!txt){
-    if(cand.finishReason==='MAX_TOKENS')throw new Error('Das Rezept war zu lang für eine Antwort. Bitte nur die Zutatenseite fotografieren.');
+    if(cut){const e=new Error('abgeschnitten');e.cut=true;throw e;}
     if(cand.finishReason==='SAFETY')throw new Error('Google hat die Antwort blockiert. Bitte neu fotografieren.');
     throw new Error('Keine Antwort erhalten. Noch mal versuchen.');
   }
-  let d; try{d=JSON.parse(txt);}catch(e){
-    const m=txt.match(/\{[\s\S]*\}/); if(!m) throw new Error('Antwort nicht lesbar.');
-    d=JSON.parse(m[0]);
+  let d=null;
+  try{ d=JSON.parse(txt); }
+  catch(e){ d=salvage(txt); }          // abgeschnittenes JSON so weit wie möglich retten
+  if(!d){
+    const e=new Error('abgeschnitten');e.cut=cut||/^\s*\{/.test(txt);e.raw=txt.slice(0,120);
+    if(!e.cut)e.message='Antwort nicht lesbar: '+e.raw;
+    throw e;
   }
+  d.__cut=cut||!!d.__partial;
   return d;
+}
+
+/* Eine abgeschnittene JSON-Antwort so weit wie möglich wiederherstellen:
+   das letzte unvollständige Stück abschneiden und offene Klammern schließen. */
+function salvage(t){
+  const start=t.indexOf('{');
+  if(start<0)return null;
+  const body=t.slice(start);
+  const stops=[];
+  for(let n=body.length;n>0&&stops.length<250;n--){
+    const c=body[n-1];
+    if(c==='}'||c===']'||c==='"'||(c>='0'&&c<='9'))stops.push(n);
+  }
+  for(const n of stops){
+    let cand=body.slice(0,n);
+    const open=[];let inStr=false,esc=false;
+    for(let k=0;k<cand.length;k++){
+      const ch=cand[k];
+      if(inStr){ if(esc)esc=false; else if(ch==='\\')esc=true; else if(ch==='"')inStr=false; continue; }
+      if(ch==='"')inStr=true;
+      else if(ch==='{'||ch==='[')open.push(ch);
+      else if(ch==='}'||ch===']')open.pop();
+    }
+    if(inStr)continue;
+    let fixed=cand.replace(/[,\s]+$/,'');
+    for(let k=open.length-1;k>=0;k--)fixed+=(open[k]==='{'?'}':']');
+    try{
+      const o=JSON.parse(fixed);
+      if(o&&typeof o==='object'){ if(n<body.length)o.__partial=true; return o; }
+    }catch(e){}
+  }
+  return null;
 }
 
 $('#btn-scan').onclick=async()=>{
@@ -819,7 +863,15 @@ $('#btn-scan').onclick=async()=>{
   label();
   const tick=setInterval(()=>{secs++;label();},1000);
   try{
-    const d=await callGemini();
+    let d;
+    try{
+      d=await callGemini();
+    }catch(e1){
+      if(!e1.cut)throw e1;
+      // Antwort war abgeschnitten: einmal mit deutlich mehr Spielraum nachlegen
+      $('#scan-msg').innerHTML='<div class="note">Langes Rezept — zweiter Versuch mit mehr Spielraum…</div>';
+      d=await callGemini(24576);
+    }
     const r={
       id:uid(),
       title:(d.titel||'Unbenanntes Rezept').trim(),
@@ -839,11 +891,17 @@ $('#btn-scan').onclick=async()=>{
     $('#scan-msg').innerHTML='';
     toast(lastSwitch?'Gespeichert · Modell: '+lastSwitch:'Rezept gespeichert');
     openDetail(r.id,true);
+    if(d.__cut)setTimeout(()=>toast('Liste war lang — bitte auf Vollständigkeit prüfen'),2600);
   }catch(e){
-    $('#scan-msg').innerHTML='<div class="note err">'+esc(e.message)+'</div>';
+    const many=imgs.length>1;
+    $('#scan-msg').innerHTML='<div class="note err">'+esc(e.cut?'Die Antwort war auch im zweiten Anlauf zu lang. Fotografiere am besten nur die Zutatenseite.':e.message)+
+      (many?'<br><br>Es sind gerade <b>'+imgs.length+' Bilder</b> ausgewählt — die werden als <i>ein</i> Rezept gelesen.':'')+
+      '</div>'+(many?'<button class="btn block" id="scan-clear" style="margin-bottom:10px">Bilder verwerfen</button>':'');
+    const cl=$('#scan-clear');
+    if(cl)cl.onclick=()=>{imgs=[];renderThumbs();$('#scan-msg').innerHTML='';};
   }
   clearInterval(tick);
-  b.disabled=false;b.textContent='Zutaten auslesen';
+  b.disabled=false;scanLabel();
 };
 
 $('#btn-manual').onclick=()=>{
