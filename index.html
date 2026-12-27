@@ -265,11 +265,12 @@ hr{border:none;border-top:1px solid var(--line);margin:14px 0}
     <div class="card">
       <span class="lbl">Modell</span>
       <select id="model">
-        <option value="gemini-2.5-flash">Gemini 2.5 Flash — genauer (empfohlen)</option>
-        <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite — höheres Tageslimit</option>
-        <option value="gemini-2.5-pro">Gemini 2.5 Pro — am genauesten, kleines Limit</option>
+        <option value="gemini-3.8-flash">Gemini 3.8 Flash — genauer (empfohlen)</option>
+        <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite — höheres Tageslimit</option>
+        <option value="gemini-3.6-flash">Gemini 3.6 Flash — Ausweichmodell</option>
+        <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite — sparsam</option>
       </select>
-      <div class="tiny" style="margin-top:8px">Bei „Limit erreicht" einfach auf Flash Lite wechseln.</div>
+      <div class="tiny" style="margin-top:8px">Wird ein Modell abgeschaltet oder ist sein Tageslimit voll, wechselt die App beim Scannen von allein auf das nächste und merkt sich das.</div>
     </div>
 
     <div class="card">
@@ -326,7 +327,7 @@ const DAYS=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Son
 const DAYS_S=['Mo','Di','Mi','Do','Fr','Sa','So'];
 
 const DEF={
-  key:'', model:'gemini-2.5-flash',
+  key:'', model:'gemini-3.8-flash',
   uname:'Andre',
   place:{name:'Essen',lat:51.4556,lon:7.0116},
   wx:null,                 // zwischengespeichertes Wetter {ts,...}
@@ -345,6 +346,10 @@ function load(){
   return JSON.parse(JSON.stringify(DEF));
 }
 function save(){ try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){toast('Speicher voll — bitte alte Rezepte löschen');} }
+// Reihenfolge, in der Modelle probiert werden - alle kostenlos nutzbar
+const MODELS=['gemini-3.8-flash','gemini-3.5-flash-lite','gemini-3.6-flash','gemini-3.1-flash-lite'];
+if(MODELS.indexOf(S.model)<0)S.model=MODELS[0];
+
 // ältere Einkäufe bekommen einen Einkaufstag
 S.trips.forEach(t=>{
   if(!t.shopDay){
@@ -720,23 +725,47 @@ const SCHEMA={
   required:["titel","zutaten"]
 };
 
-async function callGemini(){
-  if(!S.key) throw new Error('Kein API-Schlüssel hinterlegt. Unter „Mehr“ eintragen.');
-  const url=`https://generativelanguage.googleapis.com/v1beta/models/${S.model}:generateContent?key=${encodeURIComponent(S.key)}`;
+async function callOnce(model){
+  const url=`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(S.key)}`;
   const parts=[{text:PROMPT}].concat(imgs.map(g=>({inline_data:{mime_type:g.mime,data:g.b64}})));
   const res=await fetch(url,{
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({contents:[{parts}],generationConfig:{temperature:0,responseMimeType:'application/json',responseSchema:SCHEMA}})
   });
-  if(!res.ok){
-    let msg='';
-    try{const j=await res.json();msg=(j.error&&j.error.message)||'';}catch(e){}
-    if(res.status===429) throw new Error('Tageslimit erreicht. Morgen wieder, oder unter „Mehr“ auf Flash Lite wechseln.');
-    if(res.status===400&&/api key/i.test(msg)) throw new Error('API-Schlüssel wird nicht akzeptiert. Bitte unter „Mehr“ prüfen.');
-    if(res.status===403) throw new Error('Zugriff verweigert — Schlüssel prüfen (403).');
-    throw new Error('Fehler '+res.status+(msg?': '+msg.slice(0,160):''));
+  if(res.ok)return res.json();
+  let msg='';
+  try{const e=await res.json();msg=(e.error&&e.error.message)||'';}catch(e){}
+  const err=new Error(msg||('Fehler '+res.status));
+  err.status=res.status;err.msg=msg;
+  throw err;
+}
+function geminiText(e){
+  if(e.status===429)return 'Tageslimit aller freien Modelle erreicht. Morgen geht es wieder.';
+  if(e.status===403)return 'Zugriff verweigert. Bitte den Schlüssel unter „Mehr“ prüfen.';
+  if(e.status===400&&/api[ _]?key/i.test(e.msg||''))return 'Der API-Schlüssel wird nicht akzeptiert. Bitte unter „Mehr“ prüfen.';
+  if(e.status===404)return 'Kein nutzbares Modell gefunden. Google hat die Liste vermutlich geändert — sag mir kurz Bescheid.';
+  return 'Fehler '+(e.status||'')+(e.msg?': '+e.msg.slice(0,160):'');
+}
+let lastSwitch=null;
+async function callGemini(){
+  if(!S.key) throw new Error('Kein API-Schlüssel hinterlegt. Unter „Mehr“ eintragen.');
+  // zuerst das eingestellte Modell, danach der Reihe nach die übrigen
+  const order=[S.model].concat(MODELS.filter(m=>m!==S.model));
+  let j=null,last=null;
+  lastSwitch=null;
+  for(let i=0;i<order.length;i++){
+    try{
+      j=await callOnce(order[i]);
+      if(order[i]!==S.model){lastSwitch=order[i];S.model=order[i];save();}
+      break;
+    }catch(e){
+      last=e;j=null;
+      // weitersuchen, wenn das Modell abgeschaltet ist oder sein Limit voll ist
+      const retry=e.status===404||e.status===429||(e.status===400&&/model/i.test(e.msg||''));
+      if(!retry)break;
+    }
   }
-  const j=await res.json();
+  if(!j)throw new Error(geminiText(last||{}));
   const txt=(((j.candidates||[])[0]||{}).content||{}).parts?.map(p=>p.text).join('')||'';
   if(!txt) throw new Error('Keine Antwort erhalten. Noch mal versuchen.');
   let d; try{d=JSON.parse(txt);}catch(e){
@@ -768,7 +797,7 @@ $('#btn-scan').onclick=async()=>{
     if(!r.ingredients.length) throw new Error('Keine Zutaten erkannt. Nochmal mit mehr Licht fotografieren?');
     S.recipes.unshift(r);save();
     imgs=[];renderThumbs();
-    toast('Rezept gespeichert');
+    toast(lastSwitch?'Gespeichert · Modell: '+lastSwitch:'Rezept gespeichert');
     openDetail(r.id,true);
   }catch(e){
     $('#scan-msg').innerHTML=`<div class="note err">${esc(e.message)}</div>`;
