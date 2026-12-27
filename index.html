@@ -17,13 +17,17 @@
   --r:14px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;padding:0;height:100%}
+html{margin:0;padding:0;height:100%;background:var(--bg)}
 body{
+  margin:0;padding:0;
   background:var(--bg); color:var(--fg);
   font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  /* an allen vier Kanten des sichtbaren Fensters festgemacht - so kann die
+     Leiste unten nicht wandern, egal was der Browser mit seiner Höhe macht */
+  position:fixed; top:0; left:0; right:0; bottom:0;
+  height:100%; height:100dvh; height:var(--vh,100dvh);
   display:flex; flex-direction:column;
-  height:100vh; height:100dvh;   /* dvh: wächst/schrumpft mit der Browserleiste */
-  overflow:hidden;               /* die Seite selbst scrollt nie */
+  overflow:hidden;
 }
 h1,h2,h3{margin:0;font-weight:650;letter-spacing:-.01em}
 button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
@@ -325,6 +329,26 @@ hr{border:none;border-top:1px solid var(--line);margin:14px 0}
 <div class="toast" id="toast"></div>
 
 <script>
+/* iOS meldet die Fensterhöhe nicht immer korrekt. Deshalb messen wir sie
+   selbst und legen sie als --vh ab. Bei offener Tastatur behalten wir die
+   letzte volle Höhe, damit die Menüleiste nicht nach oben springt. */
+(function(){
+  var vv=window.visualViewport,last=0;
+  function apply(){
+    var win=window.innerHeight||0;
+    var h=vv?vv.height:win;
+    if(win&&h<win*0.75)h=last||win;      // Tastatur offen
+    if(h>0){last=h;document.documentElement.style.setProperty('--vh',Math.round(h)+'px');}
+  }
+  apply();
+  window.addEventListener('resize',apply);
+  window.addEventListener('orientationchange',function(){setTimeout(apply,300);});
+  if(vv){vv.addEventListener('resize',apply);}
+  window.addEventListener('pageshow',apply);
+  document.addEventListener('DOMContentLoaded',apply);
+})();
+</script>
+<script>
 "use strict";
 /* ============================ Daten ============================ */
 const LS='rezeptapp.v1';
@@ -591,8 +615,10 @@ let wxBusy=false;
 async function loadWeather(force){
   if(wxBusy||!S.place||!S.place.lat)return;
   const c=S.wx;
-  if(!force&&c&&c.lat===S.place.lat&&Date.now()-c.ts<18e5)return;
+  // nach einem Fehlschlag 10 Minuten Ruhe, sonst 30
+  if(!force&&c&&c.lat===S.place.lat&&Date.now()-c.ts<(c.fail?6e5:18e5))return;
   wxBusy=true;
+  let ok=false;
   try{
     const u='https://api.open-meteo.com/v1/forecast?latitude='+S.place.lat+'&longitude='+S.place.lon+
       '&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1';
@@ -603,10 +629,15 @@ async function loadWeather(force){
       temp:Math.round(j.current.temperature_2m),code:j.current.weather_code,
       max:Math.round(j.daily.temperature_2m_max[0]),min:Math.round(j.daily.temperature_2m_min[0]),
       rain:j.daily.precipitation_probability_max?j.daily.precipitation_probability_max[0]:null};
-    save();
-  }catch(e){ S.wx=S.wx||{ts:0,fail:true}; }
+    save();ok=true;
+  }catch(e){
+    // Fehlschlag MIT Zeitstempel und Ort merken, sonst greift die Sperre oben nicht
+    S.wx={ts:Date.now(),lat:S.place.lat,fail:true};save();
+    const el=document.getElementById('wx-msg');
+    if(el)el.textContent='Wetter gerade nicht erreichbar';
+  }
   wxBusy=false;
-  if(view==='start')renderStart();
+  if(ok&&view==='start')renderStart();   // nur bei Erfolg neu zeichnen
 }
 let clockT=null;
 function renderStart(){
@@ -711,41 +742,41 @@ $('#drop').addEventListener('dragover',e=>{e.preventDefault();});
 $('#drop').addEventListener('drop',e=>{e.preventDefault();pickImages(e.dataTransfer.files);});
 
 /* ============================ Gemini ============================ */
-const PROMPT=`Du bekommst Fotos einer Rezeptseite (meist aus einem Kochbuch). Lies das Rezept aus.
+const PROMPT=`Lies das Rezept von den Fotos ab. Antworte NUR in diesem Format, ohne Einleitung, ohne Erklärung, ohne Markdown:
+
+TITEL: <Name des Rezepts>
+PORTIONEN: <Zahl>
+ZUTATEN:
+<Menge> | <Einheit> | <Zutat> | <Hinweis>
+<Menge> | <Einheit> | <Zutat> | <Hinweis>
+NOTIZEN:
+- <kurzer Hinweis>
 
 Regeln:
-- Gib die Zutatenliste exakt so wieder, wie sie dasteht. Erfinde nichts, ergänze nichts.
-- Mengen als Zahl in "menge", Einheit getrennt in "einheit" (g, kg, ml, l, Stk, EL, TL, Prise, Msp., Bund, Zehe, Dose, Glas, Pck, Scheibe, Blatt, Tasse, Becher, Handvoll, Tropfen, Würfel).
-- Mengenangaben ohne Zahl ("etwas", "nach Geschmack", "eine Prise") -> menge weglassen und den Wortlaut in "hinweis" schreiben.
-- Bereichsangaben ("2-3 EL") -> den höheren Wert nehmen und den Originalwortlaut in "hinweis".
-- Bruchzahlen in Dezimalzahlen umrechnen (1/2 -> 0.5).
-- Zusätze hinter der Zutat ("gewürfelt", "Zimmertemperatur", "Bio") gehören in "hinweis", nicht in den Namen.
-- Der Name ist die reine Zutat im Singular, so dass sie sich mit anderen Rezepten zusammenzählen lässt ("Zwiebel", "Magerquark", "Olivenöl").
-- "portionen" ist die Portionsangabe des Rezepts, falls vorhanden.
-- In "notizen" höchstens DREI kurze Hinweise, je höchstens 80 Zeichen, die für den Einkauf oder die Vorbereitung wichtig sind (z.B. "am Vorabend einweichen"). Keine Zubereitungsanleitung, keine Nährwerttabellen.
-- Fasse dich kurz. Keine Erklärungen, kein Text außerhalb des JSON.
-- Mehrere Fotos gehören zu EINEM Rezept, außer die Seiten zeigen klar verschiedene Rezepte; dann nimm das erste.
-- WICHTIG: Lies die Zutatenliste KOMPLETT, Zeile für Zeile von oben bis unten. Höre nicht nach den ersten Einträgen auf. Auch zweispaltige Listen und Abschnitte wie "Für die Soße" gehören dazu.
-- Wenn du eine Zeile nicht sicher lesen kannst, nimm sie trotzdem auf und schreib deine beste Lesart in "hinweis".
-- Antworte nur mit JSON.`;
+- Eine Zeile pro Zutat, genau drei senkrechte Striche. Schreib sofort los, Zeile für Zeile, von der ersten bis zur letzten Zutat. Denk nicht lange nach.
+- Lies die Zutatenliste VOLLSTÄNDIG, auch zweispaltige Listen und Abschnitte wie "Für die Soße".
+- <Menge>: nur die Zahl, Komma als Dezimaltrennzeichen. Bruch "1/2" ist erlaubt. Bei Bereichen ("2-3") den höheren Wert. Keine Zahl im Rezept: ein Minus.
+- <Einheit>: g, kg, ml, l, Stk, EL, TL, Prise, Msp., Bund, Zehe, Dose, Glas, Pck, Scheibe, Blatt, Tasse, Becher, Handvoll, Tropfen, Würfel. Keine Einheit: ein Minus.
+- <Zutat>: nur die reine Zutat im Singular, damit sie sich mit anderen Rezepten zusammenzählen lässt ("Zwiebel", "Magerquark", "Olivenöl").
+- <Hinweis>: Zusätze wie "gewürfelt", "nach Geschmack", "Zimmertemperatur", oder der Originalwortlaut bei Bereichen. Sonst leer lassen.
+- NOTIZEN: höchstens drei kurze Zeilen, die für Einkauf oder Vorbereitung wichtig sind (z.B. "am Vorabend einweichen"). Keine Zubereitungsanleitung, keine Nährwerte. Nichts davon: Abschnitt weglassen.
+- Mehrere Fotos gehören zu EINEM Rezept.
 
-const SCHEMA={
-  type:"object",
-  properties:{
-    titel:{type:"string"},
-    portionen:{type:"number"},
-    zutaten:{type:"array",items:{type:"object",properties:{
-      name:{type:"string"},menge:{type:"number"},einheit:{type:"string"},hinweis:{type:"string"}
-    },required:["name"]}},
-    notizen:{type:"array",items:{type:"string"}}
-  },
-  required:["titel","zutaten"]
-};
+Beispiel:
+TITEL: Quarkbrötchen
+PORTIONEN: 2
+ZUTATEN:
+250 | g | Magerquark | gut abgetropft
+1 | Stk | Ei |
+- | - | Salz | nach Geschmack
+NOTIZEN:
+- Teig 30 Min kühlen`;
+
 
 async function callOnce(model,noThink,maxTok){
   const url=`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(S.key)}`;
   const parts=[{text:PROMPT}].concat(imgs.map(g=>({inline_data:{mime_type:g.mime,data:g.b64}})));
-  const gc={temperature:0,responseMimeType:'application/json',responseSchema:SCHEMA,maxOutputTokens:maxTok||32768};
+  const gc={temperature:0,maxOutputTokens:maxTok||32768};
   if(!noThink&&THINK[model])gc.thinkingConfig={thinkingLevel:THINK[model]};
   const ctrl=new AbortController();
   const killer=setTimeout(()=>ctrl.abort(),120000);
@@ -780,10 +811,10 @@ function geminiText(e){
   return 'Fehler '+(e.status||'')+(e.msg?': '+e.msg.slice(0,160):'');
 }
 let lastSwitch=null,usedModel='';
-async function callGemini(maxTok){
+async function callGemini(maxTok,forceModel){
   if(!S.key) throw new Error('Kein API-Schlüssel hinterlegt. Unter „Mehr“ eintragen.');
   // zuerst das eingestellte Modell, danach der Reihe nach die übrigen
-  const order=[S.model].concat(MODELS.filter(m=>m!==S.model));
+  const order=forceModel?[forceModel]:[S.model].concat(MODELS.filter(m=>m!==S.model));
   let j=null,last=null;usedModel=S.model;
   lastSwitch=null;
   for(let i=0;i<order.length;i++){
@@ -811,55 +842,69 @@ async function callGemini(maxTok){
   const txt=((cand.content||{}).parts||[]).map(p=>p.text||'').join('');
   const cut=cand.finishReason==='MAX_TOKENS';
   if(!txt){
-    if(cut){const e=new Error('abgeschnitten');e.cut=true;throw e;}
     if(cand.finishReason==='SAFETY')throw new Error('Google hat die Antwort blockiert. Bitte neu fotografieren.');
-    throw new Error('Keine Antwort erhalten. Noch mal versuchen.');
+    const e=new Error('Keine Antwort erhalten. Noch mal versuchen.');e.cut=cut;throw e;
   }
-  let d=null;
-  try{ d=JSON.parse(txt); }
-  catch(e){ d=salvage(txt); }          // abgeschnittenes JSON so weit wie möglich retten
-  if(!d){
-    const e=new Error('abgeschnitten');e.cut=cut||/^\s*\{/.test(txt);e.raw=txt.slice(0,120);
-    if(!e.cut)e.message='Antwort nicht lesbar: '+e.raw;
-    throw e;
-  }
-  d.__cut=cut||!!d.__partial;
+  const d=parseRezept(txt);
+  d.__cut=cut;
   S.lastScan={model:usedModel,finish:cand.finishReason||'-',chars:txt.length,
-              zutaten:(d.zutaten||[]).length,partial:!!d.__cut,ts:Date.now()};
+              zutaten:d.zutaten.length,partial:cut,ts:Date.now()};
   save();
+  if(!d.zutaten.length){
+    const e=new Error('Keine Zutaten erkannt. Nochmal mit mehr Licht und flach liegender Seite fotografieren?');
+    e.cut=cut;throw e;
+  }
   return d;
 }
 
-/* Eine abgeschnittene JSON-Antwort so weit wie möglich wiederherstellen:
-   das letzte unvollständige Stück abschneiden und offene Klammern schließen. */
-function salvage(t){
-  const start=t.indexOf('{');
-  if(start<0)return null;
-  const body=t.slice(start);
-  const stops=[];
-  for(let n=body.length;n>0&&stops.length<250;n--){
-    const c=body[n-1];
-    if(c==='}'||c===']'||c==='"'||(c>='0'&&c<='9'))stops.push(n);
-  }
-  for(const n of stops){
-    let cand=body.slice(0,n);
-    const open=[];let inStr=false,esc=false;
-    for(let k=0;k<cand.length;k++){
-      const ch=cand[k];
-      if(inStr){ if(esc)esc=false; else if(ch==='\\')esc=true; else if(ch==='"')inStr=false; continue; }
-      if(ch==='"')inStr=true;
-      else if(ch==='{'||ch==='[')open.push(ch);
-      else if(ch==='}'||ch===']')open.pop();
+/* Zahl aus Text: auch "1/2", "1 1/2" und Komma als Trennzeichen */
+function zahl(t){
+  t=String(t||'').replace(',','.').trim();
+  let m=t.match(/^(\d+(?:\.\d+)?)\s*[-\u2013]\s*(\d+(?:\.\d+)?)$/);
+  if(m)return Math.max(+m[1],+m[2]);          // Bereich "2-3" -> der höhere Wert
+  m=t.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/);
+  if(m&&+m[3])return (+m[1])+(+m[2])/(+m[3]);
+  m=t.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+  if(m&&+m[2])return (+m[1])/(+m[2]);
+  m=t.match(/\d+(?:\.\d+)?/);
+  return m?parseFloat(m[0]):null;
+}
+
+/* Antwort zeilenweise auswerten. Jede vollstaendige Zeile zaehlt fuer sich,
+   ein abgeschnittenes Ende kostet also hoechstens die letzte Zutat. */
+function parseRezept(txt){
+  const out={titel:'',portionen:null,zutaten:[],notizen:[]};
+  let sec='';
+  txt.split(/\r?\n/).forEach(raw=>{
+    const line=raw.replace(/^\s*[`>*#]+\s*/,'').trim();
+    if(!line)return;
+    let m=line.match(/^TITEL\s*:\s*(.*)$/i);
+    if(m){out.titel=m[1].trim();sec='';return;}
+    m=line.match(/^PORTIONEN\s*:\s*(.*)$/i);
+    if(m){const n=zahl(m[1]);if(n>0)out.portionen=n;sec='';return;}
+    if(/^ZUTATEN\s*:?\s*$/i.test(line)){sec='z';return;}
+    if(/^NOTIZEN\s*:?\s*$/i.test(line)){sec='n';return;}
+    if(sec==='n'){
+      const t=line.replace(/^[-*\u2022]\s*/,'').trim();
+      if(t&&out.notizen.length<5)out.notizen.push(t);
+      return;
     }
-    if(inStr)continue;
-    let fixed=cand.replace(/[,\s]+$/,'');
-    for(let k=open.length-1;k>=0;k--)fixed+=(open[k]==='{'?'}':']');
-    try{
-      const o=JSON.parse(fixed);
-      if(o&&typeof o==='object'){ if(n<body.length)o.__partial=true; return o; }
-    }catch(e){}
-  }
-  return null;
+    if(line.indexOf('|')<0)return;            // alles andere ignorieren
+    const p=line.replace(/^[-*\u2022]\s*/,'').split('|').map(x=>x.trim());
+    if(p.length<3)return;
+    const name=(p[2]||'').replace(/^[-\u2013\u2014]$/,'').trim();
+    if(!name)return;
+    const mg=(p[0]||'').replace(/^[-\u2013\u2014]$/,'').trim();
+    const eh=(p[1]||'').replace(/^[-\u2013\u2014]$/,'').trim();
+    out.zutaten.push({
+      name:name,
+      menge:mg?zahl(mg):null,
+      einheit:eh?normUnit(eh).base:'',
+      hinweis:(p[3]||'').trim()
+    });
+  });
+  if(!out.titel)out.titel='Unbenanntes Rezept';
+  return out;
 }
 
 $('#btn-scan').onclick=async()=>{
@@ -879,9 +924,10 @@ $('#btn-scan').onclick=async()=>{
       d=await callGemini();
     }catch(e1){
       if(!e1.cut)throw e1;
-      // Antwort war abgeschnitten: einmal mit deutlich mehr Spielraum nachlegen
-      $('#scan-msg').innerHTML='<div class="note">Langes Rezept — zweiter Versuch mit mehr Spielraum…</div>';
-      d=await callGemini(24576);
+      // nichts Brauchbares angekommen: einmal mit einem anderen Modell nachlegen
+      const alt=MODELS.filter(m=>m!==S.model)[0];
+      $('#scan-msg').innerHTML='<div class="note">Zweiter Versuch mit '+esc(alt)+'…</div>';
+      d=await callGemini(32768,alt);
     }
     const r={
       id:uid(),
