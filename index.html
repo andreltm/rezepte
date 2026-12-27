@@ -51,8 +51,8 @@ nav{
   border-top:1px solid var(--line);display:flex;
   padding-bottom:env(safe-area-inset-bottom);
 }
-nav button{flex:1;padding:9px 2px 10px;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--fg3);font-size:10.5px;letter-spacing:.01em}
-nav button svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav button{flex:1;padding:9px 1px 10px;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--fg3);font-size:9.5px;letter-spacing:0}
+nav button svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 nav button.on{color:var(--acc)}
 
 /* building blocks */
@@ -139,6 +139,26 @@ hr{border:none;border-top:1px solid var(--line);margin:14px 0}
 .sheet h3{margin-bottom:12px;font-size:17px}
 @media(min-width:700px){.modal{align-items:center}.sheet{border-radius:18px;max-height:76vh}}
 
+/* Startbildschirm */
+.hero{background:linear-gradient(160deg,#1e2a3d,#1b1f26 70%);border:1px solid var(--line);border-radius:18px;padding:20px 18px;margin-bottom:12px}
+.hero .hi{font-size:22px;font-weight:650;letter-spacing:-.02em}
+.hero .dt{color:var(--fg2);font-size:14px;margin-top:3px}
+.hero .clock{font-size:40px;font-weight:300;letter-spacing:-.03em;margin:10px 0 0;font-variant-numeric:tabular-nums}
+.wx{display:flex;align-items:center;gap:13px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.wx .ic{font-size:30px;line-height:1}
+.wx .t{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}
+.wx .d{color:var(--fg2);font-size:13.5px;margin-top:1px}
+.wx .mm{margin-left:auto;text-align:right;color:var(--fg2);font-size:13px;font-variant-numeric:tabular-nums}
+.next{display:flex;align-items:center;gap:13px;padding:15px 16px;background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);margin-bottom:12px}
+.next.today{border-color:var(--acc);background:#1a2435}
+.next .big{font-size:17px;font-weight:650}
+.next .sub{color:var(--fg2);font-size:13.5px;margin-top:2px}
+.next .cnt{margin-left:auto;background:var(--bg3);border-radius:999px;padding:5px 11px;font-size:13px;color:var(--fg2);white-space:nowrap}
+.next.today .cnt{background:var(--acc);color:#07111f;font-weight:650}
+.todaymeal{display:flex;align-items:center;gap:10px;padding:11px 14px;background:var(--bg2);border:1px solid var(--line);border-radius:11px;margin-bottom:7px}
+.todaymeal .n{flex:1;min-width:0;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quick{display:flex;gap:9px;margin-top:14px}
+
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#eef2f8;color:#14171c;padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
 </style>
@@ -152,8 +172,11 @@ hr{border:none;border-top:1px solid var(--line);margin:14px 0}
 </header>
 
 <main>
+  <!-- ======== START ======== -->
+  <section class="view on" id="v-start"></section>
+
   <!-- ======== SCAN ======== -->
-  <section class="view on" id="v-scan">
+  <section class="view" id="v-scan">
     <div class="drop" id="drop">
       <svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.2-2h6.9l1.2 2h1.9A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg>
       <div style="font-size:15.5px;font-weight:600;margin-bottom:4px">Rezept fotografieren</div>
@@ -208,6 +231,22 @@ hr{border:none;border-top:1px solid var(--line);margin:14px 0}
   <!-- ======== SETTINGS ======== -->
   <section class="view" id="v-set">
     <div class="card">
+      <span class="lbl">Dein Name</span>
+      <input id="uname" placeholder="Andre" autocomplete="off">
+      <div class="tiny" style="margin-top:7px">Für die Begrüßung auf dem Startbildschirm.</div>
+    </div>
+
+    <div class="card">
+      <span class="lbl">Ort fürs Wetter</span>
+      <div class="row" style="gap:8px">
+        <input id="placeq" placeholder="Stadt suchen…" style="flex:1" autocomplete="off">
+        <button class="btn" id="place-go" style="padding:10px 14px">Suchen</button>
+      </div>
+      <div class="tiny" style="margin-top:8px" id="place-now"></div>
+      <div id="place-res"></div>
+    </div>
+
+    <div class="card">
       <span class="lbl">Gemini API-Schlüssel</span>
       <input type="password" id="apikey" placeholder="AIza…" autocomplete="off">
       <div class="tiny" style="margin-top:8px">Kostenlos unter <b>aistudio.google.com/apikey</b> erstellen. Wird nur lokal auf diesem Gerät gespeichert.</div>
@@ -235,6 +274,12 @@ hr{border:none;border-top:1px solid var(--line);margin:14px 0}
       <button class="btn ghost block" id="trip-add" style="margin-top:8px">+ Einkauf hinzufügen</button>
     </div>
 
+    <div class="card" id="mg-card" hidden>
+      <span class="lbl">Zusammengeführte Zutaten</span>
+      <div class="tiny" style="margin-bottom:10px" id="mg-info"></div>
+      <button class="btn ghost block" id="mg-reset">Alle wieder trennen</button>
+    </div>
+
     <div class="card">
       <span class="lbl">Daten</span>
       <div class="row" style="gap:8px">
@@ -257,7 +302,8 @@ hr{border:none;border-top:1px solid var(--line);margin:14px 0}
 </main>
 
 <nav>
-  <button data-v="scan" class="on"><svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.2-2h6.9l1.2 2h1.9A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg><span>Scannen</span></button>
+  <button data-v="start" class="on"><svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M9.5 20.5v-6h5v6"/></svg><span>Start</span></button>
+  <button data-v="scan"><svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.2-2h6.9l1.2 2h1.9A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg><span>Scannen</span></button>
   <button data-v="recipes"><svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H18a2 2 0 0 1 2 2v12.5a1.5 1.5 0 0 1-1.5 1.5H6a2 2 0 0 1-2-2z"/><path d="M8 8.5h8M8 12h8M8 15.5h5"/></svg><span>Rezepte</span></button>
   <button data-v="plan"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3.5v3M16 3.5v3"/></svg><span>Wochenplan</span></button>
   <button data-v="shop"><svg viewBox="0 0 24 24"><path d="M4 6h2.2l2.1 10.2a1.8 1.8 0 0 0 1.8 1.4h7.4a1.8 1.8 0 0 0 1.8-1.4L21 9H6.6"/><circle cx="10.5" cy="20" r="1.1"/><circle cx="17.5" cy="20" r="1.1"/></svg><span>Einkauf</span></button>
@@ -276,20 +322,31 @@ const DAYS_S=['Mo','Di','Mi','Do','Fr','Sa','So'];
 
 const DEF={
   key:'', model:'gemini-2.5-flash',
+  uname:'Andre',
+  place:{name:'Essen',lat:51.4556,lon:7.0116},
+  wx:null,                 // zwischengespeichertes Wetter {ts,...}
+  merges:{},               // stamm -> stamm, vom Nutzer zusammengeführt
   recipes:[],            // {id,title,portions,ingredients:[{name,qty,unit,note}],notes:[],created}
   plan:{},               // weekKey -> {days:{1..7:[{rid,portions}]}, checked:{tripId:{itemKey:1}}}
   trips:[
-    {id:'t1',name:'Mo',days:[1,2,3]},
-    {id:'t2',name:'Mi',days:[4,5]},
-    {id:'t3',name:'Sa',days:[6,7]}
+    {id:'t1',name:'Mo',shopDay:1,days:[1,2,3]},
+    {id:'t2',name:'Mi',shopDay:3,days:[4,5]},
+    {id:'t3',name:'Sa',shopDay:6,days:[6,7]}
   ]
 };
 let S=load();
 function load(){
-  try{const r=JSON.parse(localStorage.getItem(LS)); if(r&&typeof r==='object') return Object.assign({},DEF,r,{trips:r.trips&&r.trips.length?r.trips:DEF.trips});}catch(e){}
+  try{const r=JSON.parse(localStorage.getItem(LS)); if(r&&typeof r==='object') return Object.assign({},DEF,r,{trips:r.trips&&r.trips.length?r.trips:DEF.trips,merges:r.merges||{}});}catch(e){}
   return JSON.parse(JSON.stringify(DEF));
 }
 function save(){ try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){toast('Speicher voll — bitte alte Rezepte löschen');} }
+// ältere Einkäufe bekommen einen Einkaufstag
+S.trips.forEach(t=>{
+  if(!t.shopDay){
+    const i=DAYS_S.findIndex(d=>d.toLowerCase()===String(t.name||'').trim().slice(0,2).toLowerCase());
+    t.shopDay=i>=0?i+1:(t.days&&t.days.length?Math.min.apply(null,t.days):1);
+  }
+});
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-3);
 
 /* ============================ Einheiten ============================ */
@@ -335,14 +392,52 @@ function fmtAmount(base,val){
   if(!base) return fmtNum(val);
   return fmtNum(val)+' '+base;
 }
-/* Name für das Zusammenfassen vereinheitlichen */
+/* Zutatennamen auf einen gemeinsamen Stamm bringen,
+   damit „1 Ei" und „2 Eier" dieselbe Zeile werden. */
+const IRREG={
+  eier:'ei',eiern:'ei',aepfel:'apfel',nuesse:'nuss',nuessen:'nuss',
+  wuerste:'wurst',wuersten:'wurst',saefte:'saft',glaeser:'glas',
+  blaetter:'blatt',blaettern:'blatt',koepfe:'kopf',stuecke:'stueck',
+  brote:'brot',baeuche:'bauch',toepfe:'topf',boeden:'boden',
+  haehnchen:'haehnchen',huehner:'huhn',kaese:'kaese'
+};
+function stemWord(w){
+  if(IRREG[w])w=IRREG[w];
+  if(w.length<=3)return w;
+  for(const suf of ['innen','en','er','e','s']){
+    if(w.endsWith(suf)&&w.length-suf.length>=3)return w.slice(0,-suf.length);
+  }
+  // Mehrzahl auf -n gibt es praktisch nur nach l oder r (Zwiebeln, Nudeln),
+  // nicht bei Wörtern wie Champignon.
+  if(w.length>4&&/[lr]n$/.test(w))return w.slice(0,-1);
+  return w;
+}
 function keyName(n){
   let s=String(n||'').toLowerCase().trim()
     .replace(/[.,;:!]+$/,'')
     .replace(/\s+/g,' ')
-    .replace(/^(frische[rsn]?|frisch|getrocknete[rsn]?|gemahlene[rsn]?|geriebene[rsn]?|gehackte[rsn]?)\s+/,'');
+    .replace(/^(frische[rsn]?|frisch|getrocknete[rsn]?|gemahlene[rsn]?|geriebene[rsn]?|gehackte[rsn]?|bio)\s+/,'');
   s=s.replace(/ö/g,'oe').replace(/ä/g,'ae').replace(/ü/g,'ue').replace(/ß/g,'ss');
-  return s;
+  return s.split(' ').map(stemWord).filter(Boolean).join(' ');
+}
+/* Stamm plus die vom Nutzer bestätigten Zusammenführungen */
+function aggKey(n){
+  let k=keyName(n),hops=0;
+  while(S.merges[k]&&S.merges[k]!==k&&hops++<10)k=S.merges[k];
+  return k;
+}
+/* Mengen einer Zutat über alle Einheiten hinweg als ein Text */
+const UORDER=['g','ml','Stk'];
+function amountStr(a){
+  const parts=Array.from(a.units.entries())
+    .filter(e=>e[1]>0)
+    .sort((x,y)=>{
+      const ix=UORDER.indexOf(x[0]),iy=UORDER.indexOf(y[0]);
+      return (ix<0?9:ix)-(iy<0?9:iy)||String(x[0]).localeCompare(String(y[0]),'de');
+    })
+    .map(e=>fmtAmount(e[0],e[1]));
+  if(a.free&&a.free.size)parts.push(parts.length?'etwas':Array.from(a.free)[0]);
+  return parts.join(' + ');
 }
 
 /* ============================ Wochen ============================ */
@@ -402,7 +497,7 @@ function askValue(title,val,hint){
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeSheet();});
 
 let view='scan';
-const TITLES={scan:'Rezept scannen',recipes:'Rezepte',plan:'Wochenplan',shop:'Einkaufsliste',set:'Einstellungen',detail:'Rezept'};
+const TITLES={start:'Übersicht',scan:'Rezept scannen',recipes:'Rezepte',plan:'Wochenplan',shop:'Einkaufsliste',set:'Einstellungen',detail:'Rezept'};
 function go(v){
   view=v;
   $$('.view').forEach(s=>s.classList.remove('on'));
@@ -411,12 +506,145 @@ function go(v){
   $('#title').textContent=TITLES[v]||'Rezepte';
   $('#hb1').hidden=true;$('#hb2').hidden=true;
   window.scrollTo(0,0);
+  if(v==='start')renderStart();
   if(v==='recipes')renderRecipes();
   if(v==='plan')renderPlan();
   if(v==='shop')renderShop();
   if(v==='set')renderSet();
 }
 $$('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
+
+/* ============================ Startbildschirm ============================ */
+const WMO={
+  0:['Klar','☀️'],1:['Überwiegend klar','🌤️'],2:['Teils bewölkt','⛅'],3:['Bedeckt','☁️'],
+  45:['Nebel','🌫️'],48:['Raureifnebel','🌫️'],
+  51:['Leichter Niesel','🌦️'],53:['Niesel','🌦️'],55:['Starker Niesel','🌦️'],
+  56:['Gefrierender Niesel','🌧️'],57:['Gefrierender Niesel','🌧️'],
+  61:['Leichter Regen','🌧️'],63:['Regen','🌧️'],65:['Starker Regen','🌧️'],
+  66:['Gefrierender Regen','🌧️'],67:['Gefrierender Regen','🌧️'],
+  71:['Leichter Schnee','🌨️'],73:['Schnee','🌨️'],75:['Starker Schnee','🌨️'],77:['Schneegriesel','🌨️'],
+  80:['Schauer','🌦️'],81:['Schauer','🌦️'],82:['Kräftige Schauer','⛈️'],
+  85:['Schneeschauer','🌨️'],86:['Schneeschauer','🌨️'],
+  95:['Gewitter','⛈️'],96:['Gewitter mit Hagel','⛈️'],99:['Gewitter mit Hagel','⛈️']
+};
+const wmo=c=>WMO[c]||['—','🌡️'];
+const DFULL=new Intl.DateTimeFormat('de-DE',{weekday:'long',day:'numeric',month:'long'});
+
+function greeting(){
+  const h=new Date().getHours();
+  if(h<5)return 'Noch wach';
+  if(h<11)return 'Guten Morgen';
+  if(h<14)return 'Mahlzeit';
+  if(h<18)return 'Hallo';
+  return 'Guten Abend';
+}
+/* nächster Einkaufstag über alle Einkäufe */
+function nextShop(){
+  const now=new Date(); const dow=now.getDay()||7;
+  let best=null;
+  S.trips.forEach(t=>{
+    const sd=t.shopDay||1;
+    let diff=sd-dow; if(diff<0)diff+=7;
+    if(!best||diff<best.diff)best={trip:t,diff:diff,day:sd};
+  });
+  return best;
+}
+function inWords(d){
+  if(d===0)return 'heute';
+  if(d===1)return 'morgen';
+  if(d===2)return 'übermorgen';
+  return 'in '+d+' Tagen';
+}
+/* wie viele Positionen stehen für diesen Einkauf an? */
+function tripCount(trip){
+  const w=weekData(weekKeyOf(new Date()));
+  const keys=new Set();
+  (trip.days||[]).forEach(d=>{
+    (w.days[d]||[]).forEach(m=>{
+      const r=S.recipes.find(x=>x.id===m.rid); if(!r)return;
+      r.ingredients.forEach(i=>keys.add(aggKey(i.name)));
+    });
+  });
+  return keys.size;
+}
+/* Wetter von Open-Meteo, 30 Minuten zwischengespeichert */
+let wxBusy=false;
+async function loadWeather(force){
+  if(wxBusy||!S.place||!S.place.lat)return;
+  const c=S.wx;
+  if(!force&&c&&c.lat===S.place.lat&&Date.now()-c.ts<18e5)return;
+  wxBusy=true;
+  try{
+    const u='https://api.open-meteo.com/v1/forecast?latitude='+S.place.lat+'&longitude='+S.place.lon+
+      '&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1';
+    const r=await fetch(u);
+    if(!r.ok)throw 0;
+    const j=await r.json();
+    S.wx={ts:Date.now(),lat:S.place.lat,
+      temp:Math.round(j.current.temperature_2m),code:j.current.weather_code,
+      max:Math.round(j.daily.temperature_2m_max[0]),min:Math.round(j.daily.temperature_2m_min[0]),
+      rain:j.daily.precipitation_probability_max?j.daily.precipitation_probability_max[0]:null};
+    save();
+  }catch(e){ S.wx=S.wx||{ts:0,fail:true}; }
+  wxBusy=false;
+  if(view==='start')renderStart();
+}
+let clockT=null;
+function renderStart(){
+  const now=new Date();
+  const ns=nextShop();
+  const w=weekData(weekKeyOf(new Date()));
+  const dow=now.getDay()||7;
+  const meals=(w.days[dow]||[]).map(m=>{
+    const r=S.recipes.find(x=>x.id===m.rid);
+    return r?{t:r.title,p:m.portions}:null;
+  }).filter(Boolean);
+  const wx=S.wx&&!S.wx.fail&&S.wx.temp!=null?S.wx:null;
+  const [wtxt,wic]=wx?wmo(wx.code):['',''];
+
+  $('#v-start').innerHTML=`
+    <div class="hero">
+      <div class="hi">${esc(greeting())}${S.uname?', '+esc(S.uname):''}</div>
+      <div class="dt">${esc(DFULL.format(now))}</div>
+      <div class="clock" id="clock">${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}</div>
+      ${wx?`<div class="wx">
+        <span class="ic">${wic}</span>
+        <div><div class="t">${wx.temp}°</div><div class="d">${esc(wtxt)}${S.place?' · '+esc(S.place.name):''}</div></div>
+        <div class="mm">${wx.max}° / ${wx.min}°${wx.rain!=null?'<br>'+wx.rain+'% Regen':''}</div>
+      </div>`:`<div class="wx"><span class="ic">🌡️</span><div class="d" id="wx-msg">Wetter wird geladen…</div></div>`}
+    </div>
+
+    ${ns?`<div class="next${ns.diff===0?' today':''}">
+      <div>
+        <div class="big">Einkauf ${esc(ns.trip.name)} · ${esc(inWords(ns.diff))}</div>
+        <div class="sub">${esc(DAYS[ns.day-1])} · für ${esc((ns.trip.days||[]).map(d=>DAYS_S[d-1]).join(', ')||'–')}</div>
+      </div>
+      <span class="cnt" data-shop="${esc(ns.trip.id)}">${(c=>c?c+' Pos.':'nichts geplant')(tripCount(ns.trip))}</span>
+    </div>`:''}
+
+    <div class="sect">Heute auf dem Plan</div>
+    ${meals.length?meals.map(m=>`<div class="todaymeal"><span class="n">${esc(m.t)}</span><span class="p" style="font-size:12.5px;color:var(--fg2)">${fmtNum(m.p)} P.</span></div>`).join('')
+      :`<div class="todaymeal"><span class="n" style="color:var(--fg3)">Noch nichts eingeplant</span></div>`}
+
+    <div class="quick">
+      <button class="btn pri sp" data-go="scan">Rezept scannen</button>
+      <button class="btn sp" data-go="shop">Einkaufsliste</button>
+    </div>`;
+
+  $$('#v-start [data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+  const c=$('#v-start [data-shop]');
+  if(c)c.onclick=()=>{curTrip=c.dataset.shop;go('shop');};
+
+  clearInterval(clockT);
+  clockT=setInterval(()=>{
+    const el=$('#clock'); if(!el||view!=='start'){clearInterval(clockT);return;}
+    const n=new Date();
+    el.textContent=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');
+  },20000);
+
+  loadWeather(false);
+  if(S.wx&&S.wx.fail&&$('#wx-msg'))$('#wx-msg').textContent='Wetter gerade nicht erreichbar';
+}
 
 /* ============================ Bilder ============================ */
 let imgs=[]; // {b64,mime,url}
@@ -750,8 +978,8 @@ function renderShop(){
   if(curTrip==='__all')$$('#trips [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t==='__all'));
   $('#shop-days').textContent='Für: '+trip.days.map(d=>DAYS_S[d-1]).join(', ')+' · '+dfmt.format(dateOfDay(trip.days[0]||1));
 
-  // aggregieren
-  const agg=new Map(), noQty=[], notes=[];
+  // aggregieren: eine Zeile je Zutat, alle Einheiten darin
+  const agg=new Map(), notes=[];
   let mealCount=0;
   trip.days.forEach(d=>{
     (w.days[d]||[]).forEach(m=>{
@@ -760,17 +988,23 @@ function renderShop(){
       const f=(m.portions||r.portions)/(r.portions||1);
       (r.notes||[]).forEach(n=>notes.push({t:r.title,n}));
       r.ingredients.forEach(i=>{
-        const u=normUnit(i.unit);
-        if(i.qty==null){
-          noQty.push({name:i.name,note:i.note,src:r.title});return;
-        }
-        const key=keyName(i.name)+'|'+u.base;
-        const val=i.qty*u.f*f;
-        if(!agg.has(key))agg.set(key,{name:i.name,base:u.base,val:0,srcs:new Set(),notes:new Set()});
-        const a=agg.get(key);a.val+=val;a.srcs.add(r.title);
+        const k=aggKey(i.name);
+        if(!agg.has(k))agg.set(k,{key:k,name:i.name,names:{},units:new Map(),free:new Set(),srcs:new Set(),notes:new Set()});
+        const a=agg.get(k);
+        a.names[i.name]=(a.names[i.name]||0)+1;
+        a.srcs.add(r.title);
         if(i.note)a.notes.add(i.note);
+        if(i.qty==null){a.free.add(i.note||'nach Bedarf');}
+        else{
+          const u=normUnit(i.unit);
+          a.units.set(u.base,(a.units.get(u.base)||0)+i.qty*u.f*f);
+        }
       });
     });
+  });
+  // häufigste Schreibweise als Anzeigename
+  agg.forEach(a=>{
+    a.name=Object.keys(a.names).sort((x,y)=>a.names[y]-a.names[x]||x.length-y.length)[0]||a.name;
   });
 
   if(!mealCount){
@@ -779,30 +1013,43 @@ function renderShop(){
     return;
   }
 
-  const items=Array.from(agg.values()).sort((a,b)=>a.name.localeCompare(b.name,'de'));
+  const all=Array.from(agg.values()).sort((a,b)=>a.name.localeCompare(b.name,'de'));
+  const items=all.filter(a=>a.units.size), noQty=all.filter(a=>!a.units.size);
   const chk=w.checked[trip.id]||(w.checked[trip.id]={});
-  const done=items.filter(i=>chk[keyName(i.name)+'|'+i.base]).length;
+  const done=all.filter(i=>chk[i.key]).length;
+  // Vorschläge: ein Zutatenname steckt ganz im anderen
+  const pairs=[];
+  for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){
+    const a=all[i].key,b=all[j].key;
+    const sh=a.length<=b.length?a:b, lo=a.length<=b.length?b:a;
+    if(sh.length>=4&&lo!==sh&&lo.startsWith(sh))
+      pairs.push({longKey:lo,shortKey:sh,
+        longName:(all[i].key===lo?all[i]:all[j]).name,
+        shortName:(all[i].key===sh?all[i]:all[j]).name});
+  }
 
   $('#shoplist').innerHTML=`
     <div class="row" style="margin-bottom:10px">
-      <span class="muted sp">${items.length+noQty.length} Positionen · ${done} erledigt</span>
+      <span class="muted sp">${all.length} Positionen · ${done} erledigt</span>
       <button class="btn ghost" id="sl-reset" style="padding:7px 11px;font-size:13.5px">Haken zurücksetzen</button>
     </div>
+    ${pairs.length?`<button class="btn ghost block" id="sl-merge" style="margin-bottom:10px;color:var(--acc)">${pairs.length} ähnliche Zutaten zusammenführen?</button>`:''}
     <div class="sl-group">
     ${items.map(i=>{
-      const key=keyName(i.name)+'|'+i.base, d=!!chk[key];
+      const d=!!chk[i.key];
       const extra=[Array.from(i.srcs).join(', '),Array.from(i.notes).join(' · ')].filter(Boolean).join(' — ');
-      return `<div class="sl${d?' done':''}" data-c="${esc(key)}">
+      return `<div class="sl${d?' done':''}" data-c="${esc(i.key)}">
         <div class="box"></div>
         <div class="mid"><div class="nm">${esc(i.name)}</div><div class="src">${esc(extra)}</div></div>
-        <div class="amt">${esc(fmtAmount(i.base,i.val))}</div>
+        <div class="amt">${esc(amountStr(i))}</div>
       </div>`;}).join('')}
     </div>
-    ${noQty.length?`<div class="sect">Ohne feste Menge</div>${noQty.map((i,n)=>{
-      const key='nq:'+keyName(i.name), d=!!chk[key];
-      return `<div class="sl${d?' done':''}" data-c="${esc(key)}">
+    ${noQty.length?`<div class="sect">Ohne feste Menge</div>${noQty.map(i=>{
+      const d=!!chk[i.key];
+      const extra=[Array.from(i.notes).join(' · '),Array.from(i.srcs).join(', ')].filter(Boolean).join(' — ');
+      return `<div class="sl${d?' done':''}" data-c="${esc(i.key)}">
         <div class="box"></div>
-        <div class="mid"><div class="nm">${esc(i.name)}</div><div class="src">${esc([i.note,i.src].filter(Boolean).join(' — '))}</div></div>
+        <div class="mid"><div class="nm">${esc(i.name)}</div><div class="src">${esc(extra)}</div></div>
       </div>`;}).join('')}`:''}
     ${notes.length?`<div class="sect">Nicht vergessen</div>${notes.map(x=>`<div class="note">${esc(x.n)}<div class="tiny" style="margin-top:3px;color:#b9a985">${esc(x.t)}</div></div>`).join('')}`:''}
     <button class="btn block" id="sl-copy" style="margin-top:14px">Liste kopieren</button>
@@ -813,10 +1060,27 @@ function renderShop(){
     save();renderShop();
   });
   $('#sl-reset').onclick=()=>{w.checked[trip.id]={};save();renderShop();};
+  if(pairs.length)$('#sl-merge').onclick=()=>{
+    openSheet(`<h3>Zusammenführen?</h3>
+      <div class="tiny" style="margin-bottom:10px">Diese Zutaten sehen verwandt aus. Tippe an, was dasselbe ist – dann steht es künftig in einer Zeile.</div>
+      ${pairs.map((p,n)=>`<div class="ritem" data-m="${n}">
+        <div class="t"><b>${esc(p.longName)}</b><span class="tiny">zählt künftig als „${esc(p.shortName)}"</span></div>
+        <span class="go">+</span></div>`).join('')}
+      <button class="btn block" id="mg-x" style="margin-top:10px">Schließen</button>`);
+    $('#mg-x').onclick=closeSheet;
+    $$('#sheet [data-m]').forEach(el=>el.onclick=async()=>{
+      const p=pairs[+el.dataset.m];
+      sheetCb=null;closeSheet();
+      const ok=await ask('„'+p.longName+'" und „'+p.shortName+'" wirklich als dieselbe Zutat zählen? Sie stehen dann künftig in einer Zeile. Rückgängig geht das jederzeit unter „Mehr".','Ja, zusammenführen');
+      if(!ok){renderShop();return;}
+      S.merges[p.longKey]=p.shortKey;save();renderShop();
+      toast('„'+p.longName+'" zählt jetzt als „'+p.shortName+'"');
+    });
+  };
   $('#sl-copy').onclick=()=>{
     const txt='Einkauf '+trip.name+' (KW '+wn+')\n'+
-      items.map(i=>'- '+fmtAmount(i.base,i.val)+' '+i.name).join('\n')+
-      (noQty.length?'\n'+noQty.map(i=>'- '+i.name+(i.note?' ('+i.note+')':'')).join('\n'):'');
+      items.map(i=>'- '+amountStr(i)+' '+i.name).join('\n')+
+      (noQty.length?'\n'+noQty.map(i=>'- '+i.name+' ('+amountStr(i)+')').join('\n'):'');
     (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject())
       .then(()=>toast('Liste kopiert')).catch(()=>{
         openSheet('<h3>Liste</h3><textarea rows="14">'+esc(txt)+'</textarea>');
@@ -826,11 +1090,43 @@ function renderShop(){
 
 /* ============================ Einstellungen ============================ */
 function renderSet(){
+  $('#uname').value=S.uname||'';
+  $('#place-now').textContent=S.place&&S.place.name?'Aktuell: '+S.place.name:'Noch kein Ort gewählt.';
   $('#apikey').value=S.key;
   $('#model').value=S.model;
   $('#stats').textContent=S.recipes.length+' Rezepte gespeichert';
+  const mg=Object.keys(S.merges||{}).length;
+  $('#mg-card').hidden=!mg;
+  if(mg)$('#mg-info').textContent=mg+(mg===1?' Zutat wird':' Zutaten werden')+' derzeit mit einer anderen zusammengezählt.';
   renderTripCfg();
 }
+$('#uname').onblur=()=>{S.uname=$('#uname').value.trim();save();};
+$('#place-go').onclick=async()=>{
+  const q=$('#placeq').value.trim();
+  if(!q){toast('Bitte eine Stadt eingeben');return;}
+  $('#place-res').innerHTML='<div class="tiny" style="margin-top:9px"><span class="spin" style="border-top-color:var(--acc)"></span>Suche…</div>';
+  try{
+    const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&language=de&format=json&name='+encodeURIComponent(q));
+    if(!r.ok)throw 0;
+    const j=await r.json();
+    const list=j.results||[];
+    if(!list.length){$('#place-res').innerHTML='<div class="tiny" style="margin-top:9px">Nichts gefunden.</div>';return;}
+    $('#place-res').innerHTML='<div style="margin-top:10px">'+list.map((o,n)=>
+      `<div class="ritem" data-pl="${n}"><div class="t"><b>${esc(o.name)}</b><span class="tiny">${esc([o.admin1,o.country].filter(Boolean).join(', '))}</span></div><span class="go">›</span></div>`
+    ).join('')+'</div>';
+    $$('#place-res [data-pl]').forEach(el=>el.onclick=()=>{
+      const o=list[+el.dataset.pl];
+      S.place={name:o.name,lat:o.latitude,lon:o.longitude};
+      S.wx=null;save();
+      $('#place-res').innerHTML='';$('#placeq').value='';
+      $('#place-now').textContent='Aktuell: '+o.name;
+      toast('Ort gespeichert');
+      loadWeather(true);
+    });
+  }catch(e){
+    $('#place-res').innerHTML='<div class="note">Ortssuche nicht erreichbar. Das klappt nur in der Version auf deiner eigenen Adresse, nicht in der Vorschau hier im Chat.</div>';
+  }
+};
 $('#key-save').onclick=()=>{
   S.key=$('#apikey').value.trim();save();
   $('#key-msg').innerHTML=S.key?'<div class="note ok">Gespeichert.</div>':'<div class="note">Schlüssel entfernt.</div>';
@@ -849,6 +1145,11 @@ function renderTripCfg(){
         <input value="${esc(t.name)}" data-tn="${i}" style="flex:1" placeholder="Name">
         <button class="btn bad" data-td="${i}" style="padding:10px 12px">Löschen</button>
       </div>
+      <div class="row" style="margin-bottom:8px">
+        <span class="tiny" style="flex:0 0 110px">Einkaufstag</span>
+        <select data-ts="${i}" style="flex:1">${DAYS.map((d,n)=>`<option value="${n+1}"${(t.shopDay||1)===n+1?' selected':''}>${d}</option>`).join('')}</select>
+      </div>
+      <div class="tiny" style="margin-bottom:5px">gilt für diese Tage</div>
       <div class="row wrap" style="gap:6px">
         ${DAYS_S.map((d,n)=>`<button class="chip${t.days.includes(n+1)?' on':''}" data-tt="${i}:${n+1}" style="padding:6px 11px;font-size:13px">${d}</button>`).join('')}
       </div>
@@ -859,12 +1160,17 @@ function renderTripCfg(){
     t.days.sort((a,b)=>a-b);save();renderTripCfg();
   });
   $$('#tripcfg [data-tn]').forEach(el=>el.onblur=()=>{S.trips[+el.dataset.tn].name=el.value.trim()||'Einkauf';save();});
+  $$('#tripcfg [data-ts]').forEach(el=>el.onchange=()=>{S.trips[+el.dataset.ts].shopDay=+el.value;save();});
   $$('#tripcfg [data-td]').forEach(b=>b.onclick=()=>{
     if(S.trips.length<=1){toast('Mindestens ein Einkauf muss bleiben');return;}
     S.trips.splice(+b.dataset.td,1);save();renderTripCfg();
   });
 }
-$('#trip-add').onclick=()=>{S.trips.push({id:uid(),name:'Einkauf',days:[]});save();renderTripCfg();};
+$('#mg-reset').onclick=async()=>{
+  if(!await ask('Alle Zusammenführungen wieder trennen?','Trennen'))return;
+  S.merges={};save();renderSet();toast('Getrennt');
+};
+$('#trip-add').onclick=()=>{S.trips.push({id:uid(),name:'Einkauf',shopDay:1,days:[]});save();renderTripCfg();};
 
 $('#exp').onclick=()=>{
   const txt=JSON.stringify(S,null,2);
@@ -928,10 +1234,12 @@ function boot(d){
   if(d.t)curTrip=d.t;
   if(!S.key){ go('set'); setTimeout(()=>toast('Zuerst den Gemini-Schlüssel eintragen'),500); return; }
   if(d.v==='detail'&&d.r&&S.recipes.some(x=>x.id===d.r)){openDetail(d.r);return;}
-  go(d.v||'scan');
+  go(d.v||'start');
   if(d.q&&view==='recipes'){$('#q').value=d.q;renderRecipes();}
 }
 if(hot&&hot.snapshot)hot.snapshot(()=>({v:view,r:curR,m:curMonday.getTime(),t:curTrip,q:$('#q')?$('#q').value:''}));
+// Uhr und Wetter auffrischen, wenn die App wieder in den Vordergrund kommt
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&view==='start')renderStart();});
 if(hot&&hot.ready)hot.ready(boot); else boot({});
 </script>
 </body>
