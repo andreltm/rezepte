@@ -17,12 +17,13 @@
   --r:14px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;padding:0}
+html,body{margin:0;padding:0;height:100%}
 body{
   background:var(--bg); color:var(--fg);
   font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  padding-bottom:calc(72px + env(safe-area-inset-bottom));
-  overscroll-behavior-y:contain;
+  display:flex; flex-direction:column;
+  height:100vh; height:100dvh;   /* dvh: wächst/schrumpft mit der Browserleiste */
+  overflow:hidden;               /* die Seite selbst scrollt nie */
 }
 h1,h2,h3{margin:0;font-weight:650;letter-spacing:-.01em}
 button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
@@ -32,8 +33,8 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 
 /* header */
 header{
-  position:sticky;top:0;z-index:20;background:rgba(20,23,28,.92);
-  backdrop-filter:blur(12px);border-bottom:1px solid var(--line);
+  flex:0 0 auto;z-index:20;background:rgba(20,23,28,.92);
+  border-bottom:1px solid var(--line);
   padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
   display:flex;align-items:center;gap:10px;min-height:52px;
 }
@@ -41,13 +42,17 @@ header h1{font-size:18px;flex:1}
 .hbtn{padding:7px 12px;border-radius:9px;background:var(--bg3);font-size:14px;color:var(--fg2)}
 .hbtn.pri{background:var(--acc);color:#07111f;font-weight:650}
 
-main{padding:16px;max-width:760px;margin:0 auto}
+main{
+  flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;
+  padding:16px 16px 28px;width:100%;max-width:760px;margin:0 auto;
+}
 .view{display:none}.view.on{display:block}
 
 /* bottom nav */
 nav{
-  position:fixed;left:0;right:0;bottom:0;z-index:30;
-  background:rgba(20,23,28,.95);backdrop-filter:blur(12px);
+  flex:0 0 auto;z-index:30;
+  background:var(--bg);
   border-top:1px solid var(--line);display:flex;
   padding-bottom:env(safe-area-inset-bottom);
 }
@@ -159,7 +164,7 @@ hr{border:none;border-top:1px solid var(--line);margin:14px 0}
 .todaymeal .n{flex:1;min-width:0;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .quick{display:flex;gap:9px;margin-top:14px}
 
-.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#eef2f8;color:#14171c;padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+.toast{position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#eef2f8;color:#14171c;padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
 </style>
 </head>
@@ -505,7 +510,7 @@ function go(v){
   $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   $('#title').textContent=TITLES[v]||'Rezepte';
   $('#hb1').hidden=true;$('#hb2').hidden=true;
-  window.scrollTo(0,0);
+  const mn=document.querySelector('main'); if(mn)mn.scrollTop=0;
   if(v==='start')renderStart();
   if(v==='recipes')renderRecipes();
   if(v==='plan')renderPlan();
