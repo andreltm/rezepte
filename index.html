@@ -280,6 +280,11 @@ hr{border:none;border-top:1px solid var(--line);margin:14px 0}
       <button class="btn ghost block" id="trip-add" style="margin-top:8px">+ Einkauf hinzufügen</button>
     </div>
 
+    <div class="card" id="ls-card" hidden>
+      <span class="lbl">Letzter Scan</span>
+      <div class="tiny" id="ls-info"></div>
+    </div>
+
     <div class="card" id="mg-card" hidden>
       <span class="lbl">Zusammengeführte Zutaten</span>
       <div class="tiny" style="margin-bottom:10px" id="mg-info"></div>
@@ -671,12 +676,12 @@ function pickImages(files){
     fr.onload=()=>{
       const im=new Image();
       im.onload=()=>{
-        const max=1280;
+        const max=2000;
         let w=im.width,h=im.height;
         if(Math.max(w,h)>max){const s=max/Math.max(w,h);w=Math.round(w*s);h=Math.round(h*s);}
         const c=document.createElement('canvas');c.width=w;c.height=h;
         c.getContext('2d').drawImage(im,0,0,w,h);
-        const url=c.toDataURL('image/jpeg',.78);
+        const url=c.toDataURL('image/jpeg',.88);
         imgs.push({b64:url.split(',')[1],mime:'image/jpeg',url});
         if(--pend===0)renderThumbs();
       };
@@ -720,6 +725,8 @@ Regeln:
 - In "notizen" höchstens DREI kurze Hinweise, je höchstens 80 Zeichen, die für den Einkauf oder die Vorbereitung wichtig sind (z.B. "am Vorabend einweichen"). Keine Zubereitungsanleitung, keine Nährwerttabellen.
 - Fasse dich kurz. Keine Erklärungen, kein Text außerhalb des JSON.
 - Mehrere Fotos gehören zu EINEM Rezept, außer die Seiten zeigen klar verschiedene Rezepte; dann nimm das erste.
+- WICHTIG: Lies die Zutatenliste KOMPLETT, Zeile für Zeile von oben bis unten. Höre nicht nach den ersten Einträgen auf. Auch zweispaltige Listen und Abschnitte wie "Für die Soße" gehören dazu.
+- Wenn du eine Zeile nicht sicher lesen kannst, nimm sie trotzdem auf und schreib deine beste Lesart in "hinweis".
 - Antworte nur mit JSON.`;
 
 const SCHEMA={
@@ -738,10 +745,10 @@ const SCHEMA={
 async function callOnce(model,noThink,maxTok){
   const url=`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(S.key)}`;
   const parts=[{text:PROMPT}].concat(imgs.map(g=>({inline_data:{mime_type:g.mime,data:g.b64}})));
-  const gc={temperature:0,responseMimeType:'application/json',responseSchema:SCHEMA,maxOutputTokens:maxTok||8192};
+  const gc={temperature:0,responseMimeType:'application/json',responseSchema:SCHEMA,maxOutputTokens:maxTok||32768};
   if(!noThink&&THINK[model])gc.thinkingConfig={thinkingLevel:THINK[model]};
   const ctrl=new AbortController();
-  const killer=setTimeout(()=>ctrl.abort(),75000);
+  const killer=setTimeout(()=>ctrl.abort(),120000);
   let res;
   try{
     res=await fetch(url,{
@@ -764,7 +771,7 @@ async function callOnce(model,noThink,maxTok){
   throw err;
 }
 function geminiText(e){
-  if(e.timeout)return 'Google hat 75 Sekunden lang nicht geantwortet. Meist liegt das an der Verbindung — einfach nochmal auf Auslesen tippen.';
+  if(e.timeout)return 'Google hat 2 Minuten lang nicht geantwortet. Meist liegt das an der Verbindung — einfach nochmal auf Auslesen tippen.';
   if(e.net)return 'Keine Verbindung zu Google. Bitte Internet prüfen und nochmal versuchen.';
   if(e.status===429)return 'Tageslimit aller freien Modelle erreicht. Morgen geht es wieder.';
   if(e.status===403)return 'Zugriff verweigert. Bitte den Schlüssel unter „Mehr“ prüfen.';
@@ -772,12 +779,12 @@ function geminiText(e){
   if(e.status===404)return 'Kein nutzbares Modell gefunden. Google hat die Liste vermutlich geändert — sag mir kurz Bescheid.';
   return 'Fehler '+(e.status||'')+(e.msg?': '+e.msg.slice(0,160):'');
 }
-let lastSwitch=null;
+let lastSwitch=null,usedModel='';
 async function callGemini(maxTok){
   if(!S.key) throw new Error('Kein API-Schlüssel hinterlegt. Unter „Mehr“ eintragen.');
   // zuerst das eingestellte Modell, danach der Reihe nach die übrigen
   const order=[S.model].concat(MODELS.filter(m=>m!==S.model));
-  let j=null,last=null;
+  let j=null,last=null;usedModel=S.model;
   lastSwitch=null;
   for(let i=0;i<order.length;i++){
     let e=null;
@@ -790,6 +797,7 @@ async function callGemini(maxTok){
       }else e=e1;
     }
     if(j){
+      usedModel=order[i];
       if(order[i]!==S.model){lastSwitch=order[i];S.model=order[i];save();}
       break;
     }
@@ -816,6 +824,9 @@ async function callGemini(maxTok){
     throw e;
   }
   d.__cut=cut||!!d.__partial;
+  S.lastScan={model:usedModel,finish:cand.finishReason||'-',chars:txt.length,
+              zutaten:(d.zutaten||[]).length,partial:!!d.__cut,ts:Date.now()};
+  save();
   return d;
 }
 
@@ -883,6 +894,7 @@ $('#btn-scan').onclick=async()=>{
         note:(z.hinweis||'').trim()
       })).filter(z=>z.name),
       notes:(d.notizen||[]).map(n=>String(n).trim()).filter(Boolean),
+      cut:!!d.__cut,
       created:Date.now()
     };
     if(!r.ingredients.length) throw new Error('Keine Zutaten erkannt. Nochmal mit mehr Licht fotografieren?');
@@ -891,7 +903,7 @@ $('#btn-scan').onclick=async()=>{
     $('#scan-msg').innerHTML='';
     toast(lastSwitch?'Gespeichert · Modell: '+lastSwitch:'Rezept gespeichert');
     openDetail(r.id,true);
-    if(d.__cut)setTimeout(()=>toast('Liste war lang — bitte auf Vollständigkeit prüfen'),2600);
+    setTimeout(()=>toast(r.ingredients.length+' Zutaten gelesen'+(d.__cut?' — abgeschnitten, bitte prüfen!':'')),2600);
   }catch(e){
     const many=imgs.length>1;
     $('#scan-msg').innerHTML='<div class="note err">'+esc(e.cut?'Die Antwort war auch im zweiten Anlauf zu lang. Fotografiere am besten nur die Zutatenseite.':e.message)+
@@ -938,7 +950,7 @@ function openDetail(id,isNew){
 function renderDetail(isNew){
   const r=S.recipes.find(x=>x.id===curR); if(!r){go('recipes');return;}
   $('#v-detail').innerHTML=`
-    ${isNew?'<div class="note ok">Bitte einmal kurz prüfen — besonders die Mengen.</div>':''}
+    ${isNew?(r.cut?'<div class="note err">Die Antwort war abgeschnitten — es fehlen wahrscheinlich Zutaten. Bitte mit dem Buch vergleichen und unten ergänzen.</div>':'<div class="note ok">Bitte einmal kurz prüfen — besonders die Mengen.</div>'):''}
     <div class="card">
       <span class="lbl">Titel</span>
       <input id="d-title" value="${esc(r.title)}">
@@ -1228,6 +1240,11 @@ function renderSet(){
   $('#apikey').value=S.key;
   $('#model').value=S.model;
   $('#stats').textContent=S.recipes.length+' Rezepte gespeichert';
+  const ls=S.lastScan;
+  $('#ls-card').hidden=!ls;
+  if(ls)$('#ls-info').innerHTML='Modell: '+esc(ls.model||'-')+'<br>Zutaten gelesen: '+ls.zutaten+
+    '<br>Antwort: '+ls.chars+' Zeichen, Status '+esc(ls.finish)+
+    (ls.partial?'<br><b style="color:var(--bad)">Antwort war abgeschnitten</b>':'');
   const mg=Object.keys(S.merges||{}).length;
   $('#mg-card').hidden=!mg;
   if(mg)$('#mg-info').textContent=mg+(mg===1?' Zutat wird':' Zutaten werden')+' derzeit mit einer anderen zusammengezählt.';
